@@ -15,10 +15,10 @@
 
 import { MAJOR } from './theory.js';
 
-const DYN = { ppp: 0.2, pp: 0.3, p: 0.42, mp: 0.54, mf: 0.66, f: 0.8, ff: 0.92, fff: 1.0 };
+export const DYN = { ppp: 0.2, pp: 0.3, p: 0.42, mp: 0.54, mf: 0.66, f: 0.8, ff: 0.92, fff: 1.0 };
 const NOTE_RE = /^([#b]?)([0-7]|[DdxR])([',]*)([_=]*)(\.?)(?:\*(\d+))?(!?)$/;
 
-function expandRepeats(src) {
+export function expandRepeats(src) {
   let s = src;
   const re = /\(([^()]*)\)x(\d+)/g;
   while (re.test(s)) {
@@ -27,7 +27,7 @@ function expandRepeats(src) {
   return s;
 }
 
-function parseNote(str) {
+export function parseNote(str) {
   const m = NOTE_RE.exec(str);
   if (!m) throw new Error(`无法解析的简谱记号：“${str}”`);
   const [, acc, sym, octs, durs, dot, trem, accent] = m;

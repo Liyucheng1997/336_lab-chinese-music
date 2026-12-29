@@ -12,7 +12,7 @@ import {
 } from './scene/textures.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { Player } from './music/Player.js';
-import { SONGS } from './music/songs.js';
+import { initStudio } from './ui/studio.js';
 import { createBellSpecs, buildPitchMap, createQingSpecs } from './bells.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,10 +76,12 @@ const pickables = [...rack.pickables, ...qing.pickables];
 if (import.meta.env.DEV) window.__bz = { stage, rack, qing, engine };
 
 const fitView = () => {
+  // 右侧曲目、左侧赏析各占一块，画面取中
   const panel = document.getElementById('songs');
   const w = window.innerWidth;
-  stage.setViewShift(w > 900 ? Math.round((panel.offsetWidth + 22) / 2) : 0);
+  stage.setViewShift(w > 900 ? Math.round((panel.offsetWidth + 22 - (studio?.inset() ?? 0)) / 2) : 0);
 };
+let studio = null;
 fitView();
 window.addEventListener('resize', fitView);
 document.querySelector('#songs h2').addEventListener('click', () => {
@@ -171,27 +173,14 @@ function setPlayingUI(on) {
   scoreEl.classList.toggle('show', showScore && !!comp);
 }
 
-const list = $('song-list');
-SONGS.forEach((song) => {
-  const card = document.createElement('div');
-  card.className = 'song-card';
-  card.dataset.id = song.id;
-  const secs = song.sections.map((s) => s.name.split(' · ')[0]).join(' · ');
-  card.innerHTML = `<div><span class="t">${song.title}</span><span class="s">${song.era}</span></div>
-    <div class="d">${song.desc}</div><div class="m">${secs}</div>`;
-  card.addEventListener('click', () => selectSong(song));
-  list.appendChild(card);
-});
-
-function selectSong(song) {
+function selectSong(song, { autoplay = true } = {}) {
   if (!started) return;
   if (currentSong === song) {
-    togglePlay();
+    if (autoplay) togglePlay();
     return;
   }
   currentSong = song;
   comp = player.load(song);
-  document.querySelectorAll('.song-card').forEach((c) => c.classList.toggle('active', c.dataset.id === song.id));
   nowTitle.textContent = `${song.title} · ${song.era}`;
   btnPlay.disabled = false;
   btnStop.disabled = false;
@@ -203,9 +192,35 @@ function selectSong(song) {
     progressMarks.appendChild(m);
   });
   buildScore(comp.display);
+  resetScore(-1);
+  scoreTrack.style.transform = '';
   sectionIdx = -1;
-  player.play();
-  setPlayingUI(true);
+  studio.show(song, comp);
+  if (window.innerWidth <= 700) $('songs').classList.add('collapsed'); // 窄屏给钟架和赏析让位
+  if (autoplay) player.play();
+  setPlayingUI(autoplay);
+}
+
+// 当前曲目被删除：停下并清空
+function clearSong() {
+  player.stop();
+  engine.damp(0.6);
+  currentSong = null;
+  comp = null;
+  nowTitle.textContent = '未选曲';
+  btnPlay.disabled = true;
+  btnStop.disabled = true;
+  progressMarks.innerHTML = '';
+  progressFill.style.width = '0';
+  timeEl.textContent = '0:00 / 0:00';
+  setPlayingUI(false);
+  studio.show(null, null);
+}
+
+function seekTo(time) {
+  if (!comp) return;
+  player.seek(time);
+  sectionIdx = -1;
 }
 
 function togglePlay() {
@@ -219,6 +234,15 @@ function togglePlay() {
   }
 }
 
+studio = initStudio({
+  select: selectSong,
+  stop: clearSong,
+  seek: seekTo,
+  play: togglePlay,
+  isPlaying: () => player.playing,
+  layout: fitView,
+});
+
 btnPlay.addEventListener('click', togglePlay);
 btnStop.addEventListener('click', () => {
   player.stop();
@@ -229,8 +253,7 @@ btnStop.addEventListener('click', () => {
 progressEl.addEventListener('click', (e) => {
   if (!comp) return;
   const r = progressEl.getBoundingClientRect();
-  player.seek(((e.clientX - r.left) / r.width) * comp.duration);
-  sectionIdx = -1;
+  seekTo(((e.clientX - r.left) / r.width) * comp.duration);
 });
 $('rate').addEventListener('input', (e) => {
   const v = Number(e.target.value);
@@ -250,6 +273,7 @@ toggle('btn-score', (on) => {
   showScore = on;
   scoreEl.classList.toggle('show', on && !!comp);
 });
+toggle('btn-guide', (on) => studio.setGuideVisible(on));
 toggle('btn-quality', (on, el) => {
   el.textContent = on ? '高画质' : '流畅';
   stage.setQuality(on ? 'high' : 'low');
@@ -417,7 +441,9 @@ const KEYMAP = {};
 ['q', 'w', 'e', 'r', 't', 'y', 'u'].forEach((k, i) => (KEYMAP[k] = [72, i]));
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 window.addEventListener('keydown', (e) => {
-  if (!started || e.repeat || e.target.tagName === 'INPUT') return;
+  if (!started || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, dialog') || document.querySelector('dialog[open]')) return;
+  if (e.code === 'Space' && e.target.closest?.('button')) return; // 用键盘操作按钮
   if (e.code === 'Space') {
     e.preventDefault();
     engine.strikeDrum('D', 0.85);
@@ -511,6 +537,7 @@ function frame() {
       }
       updateScore(time);
     }
+    studio.tick(time);
   }
   stage.render(tNow);
 }

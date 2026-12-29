@@ -37,12 +37,31 @@
   <!-- 曲目 -->
   <aside id="songs">
     <h2>曲 目</h2>
+    <button id="btn-compose" class="compose-btn"><b>以心入乐</b><span id="compose-hint">写下一句话，请 Claude 谱成钟乐</span></button>
+    <section id="works-group" hidden>
+      <h3>我的曲</h3>
+      <div id="work-list"></div>
+    </section>
+    <h3>新声 · Claude 作</h3>
+    <div id="original-list"></div>
+    <h3>古曲今敲</h3>
     <div id="song-list"></div>
     <div class="free-play">
       <h3>自由演奏</h3>
       <p>点击钟体敲击：<b>钟口正中</b>为正鼓音，<b>偏向两侧</b>为侧鼓音。</p>
       <p>键盘：<kbd>Z</kbd>–<kbd>M</kbd> 低音 · <kbd>A</kbd>–<kbd>J</kbd> 中音 · <kbd>Q</kbd>–<kbd>U</kbd> 高音（1=C 简谱 1–7），按住 <kbd>Shift</kbd> 升半音；数字 <kbd>1</kbd>–<kbd>7</kbd> 击编磬，<kbd>空格</kbd> 击建鼓。</p>
     </div>
+  </aside>
+
+  <!-- 赏析：随演奏切换 -->
+  <aside id="guide" data-state="none" aria-label="赏析">
+    <button id="guide-ask" class="guide-ask" title="用你自己的 Claude 密钥，按用量计费；写好后存在这个浏览器里，不会重复花钱">请 Claude 赏析此曲</button>
+    <div class="guide-wait" role="status"><span id="guide-wait"></span><button id="guide-cancel" class="link">取消</button></div>
+    <div id="guide-body" class="guide-body" aria-live="polite">
+      <h2 id="guide-title"></h2>
+      <p id="guide-text"></p>
+    </div>
+    <div class="guide-foot"><div id="guide-steps"></div><button id="guide-more" class="link">节目单</button></div>
   </aside>
 
   <!-- 简谱卷轴 -->
@@ -66,10 +85,73 @@
     <label class="slider">音<input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
     <button id="btn-cam" class="toggle on" title="演奏时自动运镜">运镜</button>
     <button id="btn-score" class="toggle on" title="显示简谱卷轴">乐谱</button>
+    <button id="btn-guide" class="toggle on" title="显示随段赏析">赏析</button>
     <button id="btn-quality" class="toggle on" title="画质">高画质</button>
   </footer>
 
   <div id="tooltip"></div>
+  <div id="toast" role="status"></div>
+
+  <!-- 作曲 -->
+  <dialog id="composer" class="paper" aria-labelledby="composer-title">
+    <button class="close" aria-label="关闭">×</button>
+    <form id="compose-form" autocomplete="off">
+      <h1 id="composer-title">以心入乐</h1>
+      <div id="compose-write">
+        <label for="mood">写下一个画面、一段心情、一句诗，或今天发生的一件事。Claude 会把它写成一首编钟曲，当场敲给你听。</label>
+        <textarea id="mood" maxlength="2000" rows="5" placeholder="也可以点名调式、快慢、长短，比如：要羽调，从很安静写到钟鼓齐鸣，三分钟。"></textarea>
+        <div id="sparks" class="sparks" aria-label="从一个画面开始"></div>
+        <p id="compose-error" class="error" role="alert"></p>
+        <div class="row"><button id="btn-write" class="seal-btn" type="submit">谱成一曲</button><button id="btn-key" class="link" type="button"></button></div>
+      </div>
+      <div id="compose-draft" hidden>
+        <p id="draft-title" class="draft-title"></p>
+        <div id="slips" class="slips" aria-hidden="true"></div>
+        <p id="draft-status" class="draft-status" role="status"></p>
+        <div class="row"><button id="btn-aside" class="seal-btn" type="button">先听别的</button><button id="btn-abort" class="link" type="button">不写了</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 节目单 -->
+  <dialog id="programme" class="paper" aria-labelledby="pg-title">
+    <button class="close" aria-label="关闭">×</button>
+    <p id="pg-kind" class="kind"></p>
+    <h1 id="pg-title"></h1>
+    <p id="pg-note" class="note"></p>
+    <p id="pg-intro"></p>
+    <dl id="pg-tips"></dl>
+    <details id="pg-mood"><summary>当时写下的话</summary><p></p></details>
+    <div class="row">
+      <button id="pg-listen" class="seal-btn"></button>
+      <button id="pg-try" class="link">我也写一首</button>
+      <button id="pg-revise" class="link">改一改</button>
+      <button id="pg-redo" class="link">重写赏析</button>
+      <button id="pg-export" class="link">导出简谱</button>
+      <button id="pg-delete" class="link"></button>
+    </div>
+    <form id="revise-form" hidden>
+      <label for="revise-text">想怎么改？会写成新的一首，原来的还在。</label>
+      <textarea id="revise-text" maxlength="2000" rows="3" placeholder="高潮再响一点，结尾不要那么圆满。"></textarea>
+      <div class="row"><button class="seal-btn" type="submit">改写成新的一首</button></div>
+    </form>
+    <p id="pg-credit" class="credit"></p>
+  </dialog>
+
+  <!-- 密钥 -->
+  <dialog id="keycard" class="paper" aria-labelledby="key-title">
+    <button class="close" aria-label="关闭">×</button>
+    <h1 id="key-title">连接 Claude</h1>
+    <p>作曲和赏析由 Claude Opus 5.6 完成，需要你自己的 API 密钥。它按用量计费，和 claude.ai 的会员是两回事。</p>
+    <form id="key-form">
+      <label for="key-input">API 密钥</label>
+      <input id="key-input" type="password" autocomplete="off" spellcheck="false" />
+      <label class="check"><input id="key-remember" type="checkbox" checked /> 记在这台电脑上</label>
+      <p id="key-error" class="error" role="alert"></p>
+      <div class="row"><button class="seal-btn" type="submit">保存</button><button id="key-clear" class="link" type="button">清除已存的密钥</button></div>
+    </form>
+    <p class="credit">在 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">Claude Console</a> 创建密钥，建议给它设一个消费上限。密钥只存在这个浏览器里，请求直接发给 Anthropic，不经过其他服务器；你写的话和曲谱会随请求发送，Anthropic 会保留 30 天。公用电脑请不要勾选记住。</p>
+  </dialog>
 </body>
 <script type="module" src="/src/main.js"></script>
 </html>
